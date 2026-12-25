@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Four armies, one hill, last base standing. Play with friends right in the browser.">
+<meta property="og:title" content="Banner Brawl">
+<meta property="og:description" content="Four armies, one hill, last base standing. Play with friends right in the browser.">
+<meta property="og:image" content="https://raw.githubusercontent.com/alexgolkar42bean/banner-brawl/main/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<title>Banner Brawl</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14151a; overflow: hidden; font-family: "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: #efe6d2; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; padding: 0 20px; background: linear-gradient(#10111699, #101116e6), url(cover.jpg) center / cover #14151a; }
+  #loading h1 { margin: 0; font-size: clamp(38px, 9vw, 104px); letter-spacing: 2px; color: #ffd98a; text-shadow: 0 4px 0 #5e3513, 0 10px 30px #000a; }
+  #loading p { margin: 0; font-size: 19px; color: #cfc6b4; }
+  #track { width: min(460px, 80vw); height: 14px; border-radius: 4px; background: #0b0c10; border: 2px solid #8a6a35; overflow: hidden; }
+  #fill { width: 0; height: 100%; background: linear-gradient(#ffd070, #c9822a); transition: width .15s; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<div id="loading">
+  <h1>BANNER BRAWL</h1>
+  <div id="track"><div id="fill"></div></div>
+  <p id="note">Loading</p>
+</div>
+<script>
+  var PARTS = {"BuildsWeb.data.unityweb":{size:48294886,count:6,tag:"2612251453"},"BuildsWeb.wasm.unityweb":{size:13926906,count:2,tag:"2612251453"}}; // Filled in when the big files are cut up for uploading.
+  var canvas = document.getElementById("game"), note = document.getElementById("note"), fill = document.getElementById("fill");
+  function fail(text) { note.textContent = "The game could not start: " + (text && text.message || text); }
+  function bar(p) { fill.style.width = Math.round(p * 100) + "%"; }
+  var total = 0, got = 0;
+  for (var k in PARTS) total += PARTS[k].size;
+  // Fetches one file, or all the pieces it was cut into, and hands back an address for it.
+  function whole(name) {
+    var url = "Build/" + name, cut = PARTS[name];
+    if (!cut) return Promise.resolve(url);
+    var jobs = [];
+    for (var i = 0; i < cut.count; i++) jobs.push(fetch(url + ".part" + i + "?v=" + cut.tag).then(function (r) {
+      if (!r.ok) throw new Error("a file is missing (" + r.status + ")");
+      var reader = r.body.getReader(), bits = [];
+      return (function next() { return reader.read().then(function (x) { if (x.done) return new Blob(bits); bits.push(x.value); got += x.value.length; bar(0.85 * Math.min(1, got / total)); return next(); }); })();
+    }));
+    return Promise.all(jobs).then(function (all) {
+      var type = name.indexOf(".wasm") > 0 ? "application/wasm" : "application/octet-stream";
+      // The browser unpacks much faster than the game would.
+      if (!window.DecompressionStream) return URL.createObjectURL(new Blob(all));
+      return new Response(new Blob(all).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer().then(function (b) { return URL.createObjectURL(new Blob([b], { type: type })); });
+    });
+  }
+  function script(url) { return new Promise(function (yes, no) { var s = document.createElement("script"); s.src = url; s.onload = yes; s.onerror = function () { no("its files did not load. Refresh the page."); }; document.body.appendChild(s); }); }
+  if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) note.textContent = "Banner Brawl needs a computer with a mouse and keyboard.";
+  else Promise.all([whole("BuildsWeb.data.unityweb"), whole("BuildsWeb.framework.js.unityweb?v=2612251453"), whole("BuildsWeb.wasm.unityweb"), script("Build/BuildsWeb.loader.js?v=2612251453")]).then(function (u) {
+    note.textContent = "Raising the banners";
+    return createUnityInstance(canvas, {
+      dataUrl: u[0], frameworkUrl: u[1], codeUrl: u[2],
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "ClaudeGames",
+      productName: "Banner Brawl",
+      productVersion: "0.1.0",
+      // Very sharp screens would otherwise draw four times the pixels.
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.25)
+    }, function (p) { bar(0.85 + 0.15 * p); });
+  }).then(function (game) { if (!game) return; window.unityGame = game; document.getElementById("loading").remove(); canvas.focus(); }).catch(fail);
+  // The mouse belongs to the game during a match. A browser may refuse or let go of it at any time, which is never a reason to stop.
+  var ask = Element.prototype.requestPointerLock, drop = Document.prototype.exitPointerLock, want = false, had = false, escAt = -1e9;
+  Element.prototype.requestPointerLock = function () { want = true; try { var p = ask.apply(this, arguments); if (p && p.catch) p.catch(function () {}); } catch (e) {} };
+  Document.prototype.exitPointerLock = function () { want = false; return drop.apply(this, arguments); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && e.isTrusted) escAt = performance.now(); }, true);
+  canvas.addEventListener("mousedown", function () { if (want && !document.pointerLockElement) canvas.requestPointerLock(); });
+  document.addEventListener("pointerlockchange", function () {
+    var has = !!document.pointerLockElement;
+    // The first Esc only frees the mouse, so the game is told about it here and opens its pause menu.
+    if (had && !has && want && document.hasFocus() && performance.now() - escAt > 200) {
+      var esc = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true };
+      canvas.dispatchEvent(new KeyboardEvent("keydown", esc));
+      setTimeout(function () { canvas.dispatchEvent(new KeyboardEvent("keyup", esc)); }, 80);
+    }
+    had = has;
+  });
+  // Keys like space, tab and ctrl belong to the game while it is open.
+  window.addEventListener("keydown", function (e) { if ([" ", "Tab", "ArrowUp", "ArrowDown"].indexOf(e.key) >= 0) e.preventDefault(); });
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  window.addEventListener("beforeunload", function (e) { if (window.inMatch) e.preventDefault(); });
+</script>
+</body>
+</html>
