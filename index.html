@@ -27,22 +27,31 @@
   <p id="note">Loading</p>
 </div>
 <script>
-  var PARTS = {"BuildsWeb.data.unityweb":{size:48473414,count:6,tag:"2612261634"},"BuildsWeb.wasm.unityweb":{size:14069644,count:2,tag:"2612261634"}}; // Filled in when the big files are cut up for uploading.
+  var PARTS = {"BuildsWeb.data.unityweb":{size:54119514,count:7,tag:"2612261824"},"BuildsWeb.wasm.unityweb":{size:14087433,count:2,tag:"2612261824"}}; // Filled in when the big files are cut up for uploading.
   var canvas = document.getElementById("game"), note = document.getElementById("note"), fill = document.getElementById("fill");
   function fail(text) { note.textContent = "The game could not start: " + (text && text.message || text); }
   function bar(p) { fill.style.width = Math.round(p * 100) + "%"; }
   var total = 0, got = 0;
   for (var k in PARTS) total += PARTS[k].size;
-  // Fetches one file, or all the pieces it was cut into, and hands back an address for it.
-  function whole(name) {
-    var url = "Build11/" + name, cut = PARTS[name];
-    if (!cut) return Promise.resolve(url);
-    var jobs = [];
-    for (var i = 0; i < cut.count; i++) jobs.push(fetch(url + ".part" + i + "?v=" + cut.tag).then(function (r) {
+  // One piece. A server that stumbles for a moment gets asked again, a little later each time.
+  function grab(url, tries) {
+    var mine = 0;
+    return fetch(url).then(function (r) {
       if (!r.ok) throw new Error("a file is missing (" + r.status + ")");
       var reader = r.body.getReader(), bits = [];
-      return (function next() { return reader.read().then(function (x) { if (x.done) return new Blob(bits); bits.push(x.value); got += x.value.length; bar(0.85 * Math.min(1, got / total)); return next(); }); })();
-    }));
+      return (function next() { return reader.read().then(function (x) { if (x.done) return new Blob(bits); bits.push(x.value); mine += x.value.length; got += x.value.length; bar(0.85 * Math.min(1, got / total)); return next(); }); })();
+    }).catch(function (e) {
+      if (tries <= 1) throw e;
+      got -= mine;
+      return new Promise(function (ok) { setTimeout(ok, 700 * (6 - tries)); }).then(function () { return grab(url, tries - 1); });
+    });
+  }
+  // Fetches one file, or all the pieces it was cut into, and hands back an address for it.
+  function whole(name) {
+    var url = "Build12/" + name, cut = PARTS[name];
+    if (!cut) return Promise.resolve(url);
+    var jobs = [];
+    for (var i = 0; i < cut.count; i++) jobs.push(grab(url + ".part" + i + "?v=" + cut.tag, 5));
     return Promise.all(jobs).then(function (all) {
       var type = name.indexOf(".wasm") > 0 ? "application/wasm" : "application/octet-stream";
       // The browser unpacks much faster than the game would.
@@ -52,7 +61,7 @@
   }
   function script(url) { return new Promise(function (yes, no) { var s = document.createElement("script"); s.src = url; s.onload = yes; s.onerror = function () { no("its files did not load. Refresh the page."); }; document.body.appendChild(s); }); }
   if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) note.textContent = "Banner Brawl needs a computer with a mouse and keyboard.";
-  else Promise.all([whole("BuildsWeb.data.unityweb"), whole("BuildsWeb.framework.js.unityweb?v=2612261634"), whole("BuildsWeb.wasm.unityweb"), script("Build11/BuildsWeb.loader.js?v=2612261634")]).then(function (u) {
+  else Promise.all([whole("BuildsWeb.data.unityweb"), whole("BuildsWeb.framework.js.unityweb?v=2612261824"), whole("BuildsWeb.wasm.unityweb"), script("Build12/BuildsWeb.loader.js?v=2612261824")]).then(function (u) {
     note.textContent = "Raising the banners";
     return createUnityInstance(canvas, {
       dataUrl: u[0], frameworkUrl: u[1], codeUrl: u[2],
