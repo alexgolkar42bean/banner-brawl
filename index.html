@@ -27,7 +27,7 @@
   <p id="note">Loading</p>
 </div>
 <script>
-  var PARTS = {"BuildsWeb.data.unityweb":{size:54119514,count:7,tag:"2612261824"},"BuildsWeb.wasm.unityweb":{size:14087433,count:2,tag:"2612261824"}}; // Filled in when the big files are cut up for uploading.
+  var PARTS = {"BuildsWeb.data.unityweb":{size:54126190,count:7,tag:"2612282214"},"BuildsWeb.wasm.unityweb":{size:14202334,count:2,tag:"2612282214"}}; // Filled in when the big files are cut up for uploading.
   var canvas = document.getElementById("game"), note = document.getElementById("note"), fill = document.getElementById("fill");
   function fail(text) { note.textContent = "The game could not start: " + (text && text.message || text); }
   function bar(p) { fill.style.width = Math.round(p * 100) + "%"; }
@@ -48,7 +48,7 @@
   }
   // Fetches one file, or all the pieces it was cut into, and hands back an address for it.
   function whole(name) {
-    var url = "Build12/" + name, cut = PARTS[name];
+    var url = "Build15/" + name, cut = PARTS[name];
     if (!cut) return Promise.resolve(url);
     var jobs = [];
     for (var i = 0; i < cut.count; i++) jobs.push(grab(url + ".part" + i + "?v=" + cut.tag, 5));
@@ -61,7 +61,7 @@
   }
   function script(url) { return new Promise(function (yes, no) { var s = document.createElement("script"); s.src = url; s.onload = yes; s.onerror = function () { no("its files did not load. Refresh the page."); }; document.body.appendChild(s); }); }
   if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) note.textContent = "Banner Brawl needs a computer with a mouse and keyboard.";
-  else Promise.all([whole("BuildsWeb.data.unityweb"), whole("BuildsWeb.framework.js.unityweb?v=2612261824"), whole("BuildsWeb.wasm.unityweb"), script("Build12/BuildsWeb.loader.js?v=2612261824")]).then(function (u) {
+  else Promise.all([whole("BuildsWeb.data.unityweb"), whole("BuildsWeb.framework.js.unityweb?v=2612282214"), whole("BuildsWeb.wasm.unityweb"), script("Build15/BuildsWeb.loader.js?v=2612282214")]).then(function (u) {
     note.textContent = "Raising the banners";
     return createUnityInstance(canvas, {
       dataUrl: u[0], frameworkUrl: u[1], codeUrl: u[2],
